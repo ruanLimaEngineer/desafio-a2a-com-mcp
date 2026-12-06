@@ -1,0 +1,11 @@
+[project]
+name = "a-ponte"
+version = "1.0.0"
+description = "A Ponte: servidor MCP (Streamable HTTP) + agente A2A v1.0, sem LLM"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp==2.3.0",
+    "httpx==0.29.0",
+    "uvicorn==0.55.0",
+    "starlette==1.10.0",
+]
