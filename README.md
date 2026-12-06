@@ -50,15 +50,64 @@ Em [`agente/agent.py`](agente/agent.py), método `Agente._chamar_reserva`: quand
 
 - O SDK entrega MRTR de primeira classe via `Resolve`/`Elicit` (`mcp.server.mcpserver`); usei esse caminho em vez de montar `input_required` à mão. Com uma única alternativa, o `Literal` do Pydantic gera `const` no schema (aceito pelo enunciado).
 - Tool inexistente e `resources/read` de URI inexistente são tratados pelo próprio SDK.
-- Não encontrei limitação que impedisse algum item; **nada foi executado ainda** (ver abaixo), então eventuais divergências de wire só aparecerão na primeira rodada do validador.
+- Não encontrei limitação que impedisse algum item. O validador passou 36/36 na primeira rodada, sem ajustes no código (ver abaixo).
 
 ## Saída do validador
 
-**Ainda não foi executada.** O código foi escrito a partir de `exemplos/wire/` e `validador/validar.py`, mas o validador ainda não foi rodado contra esta entrega. A saída completa da última execução será colada aqui depois da primeira rodada.
+Executado de verdade (Python 3.12, `mcp==2.3.0`), com servidor MCP e agente recém-iniciados, `python3 validador/validar.py --agente http://localhost:7300 --mcp http://localhost:7301` terminou com **código de saída 0**:
 
 ```
-(pendente)
+trace-id desta execucao: 6968a689b61bd94c816225aa24c53435
+procure esse valor no stderr do servidor MCP para conferir a propagacao do traceparent.
+
+PASS 01 tools/list traz as tres tools
+PASS 02 toda tool tem inputSchema de objeto
+PASS 03 listar_salas devolve structuredContent e o mesmo JSON em texto
+PASS 04 _meta sem protocolVersion devolve -32602 e HTTP 400
+PASS 05 _meta sem clientCapabilities devolve -32602 e HTTP 400
+PASS 06 tool inexistente e recusada, por -32602 ou por isError
+PASS 07 resources/read de politica://uso devolve a politica
+PASS 08 resources/read de URI inexistente devolve -32602
+PASS 09 sala inexistente devolve isError com a mensagem exata
+PASS 10 fora da janela devolve isError com a mensagem exata
+PASS 11 duracao acima de 2h devolve isError com a mensagem exata
+PASS 12 intervalo invertido devolve isError com a mensagem exata
+PASS 13 conflito devolve input_required com inputRequests e requestState
+PASS 14 a elicitation e form mode e oferece as alternativas na ordem certa
+PASS 15 conflito sem a capability elicitation devolve -32021 e HTTP 400
+PASS 16 retry com inputResponses e requestState conclui a reserva
+PASS 17 requestState adulterado e rejeitado com -32602
+PASS 18 argumentos adulterados no retry nao tomam efeito
+PASS 19 recusa conclui sem reservar e sem isError
+PASS 20 conflito sem alternativa possivel devolve isError com a mensagem exata
+
+PASS 21 agent card responde 200 no well-known com JSON
+PASS 22 o card declara a interface JSON-RPC com url e versao 1.0
+PASS 23 o card declara a skill reservar-sala
+PASS 24 SendMessage com sala livre conclui a Task
+PASS 25 o artifact chama reserva e traz a versao da politica
+PASS 26 GetTask devolve id, contextId e estado corrente
+PASS 27 SendMessage com sala ocupada pausa a Task
+PASS 28 a Task pausada lista as alternativas na ordem certa
+PASS 29 escolha fora do enum mantem a Task pausada
+PASS 30 a continuacao conclui a Task na sala escolhida
+PASS 31 SendMessage em Task terminal e recusado
+PASS 32 a recusa termina a Task em CANCELED
+PASS 33 duas Tasks pausadas ao mesmo tempo concluem cada uma com a sua reserva
+PASS 34 nenhuma resposta A2A carrega o requestState
+PASS 35 sala inexistente termina a Task em FAILED com a mensagem da tool
+PASS 36 o agente e deterministico: o mesmo pedido produz a mesma pausa
+
+resumo: 36 passaram, 0 falharam, de 36 verificacoes
 ```
+
+### Verificações manuais do fluxo do avaliador (executadas)
+
+- **stderr do MCP:** o agente emite `tools/list`, depois `resources/read` e só então `tools/call`, e os três levam o mesmo trace-id enviado pelo validador no header `traceparent` (span-id novo em cada request).
+- **requestState adulterado** (um caractere trocado) -> `-32602` com HTTP 400.
+- **Argumentos adulterados no retry** (`sala` diferente da selada) -> o estado é rejeitado com `-32602` (nenhuma reserva é criada).
+- **Restart do servidor MCP** entre o `input_required` e o retry (mesmo `REQUEST_STATE_SECRET`) -> a reserva é concluída (`resultType: complete`, `isError: false`).
+- **Conflito sem a capability de elicitation em form mode** -> `-32021` com `data.requiredCapabilities` e HTTP 400.
 
 ## Estrutura
 
